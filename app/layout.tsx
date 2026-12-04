@@ -1,7 +1,9 @@
 import AsciiField from "@/app/components/ascii-field";
 import SiteUI from "@/app/components/site-ui";
+import Win98Shell from "@/app/components/win98-shell";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { themeBootScript } from "@/app/lib/theme";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -44,13 +46,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased overflow-x-hidden`}
       >
         <SiteUI>
           <AsciiField />
-          {children}
+          <Win98Shell>{children}</Win98Shell>
         </SiteUI>
       </body>
     </html>

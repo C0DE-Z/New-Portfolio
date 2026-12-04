@@ -24,7 +24,7 @@ export default function FileOpen({ href, name }: { href: string; name: string })
       e.currentTarget.target === "_blank"
     ) return;
     e.preventDefault();
-    if (reducedMotion) {
+    if (reducedMotion || document.documentElement.dataset.theme === "win98") {
       router.push(destination);
       return;
     }

@@ -10,7 +10,7 @@ const DURATION = 550;
 
 function runWipe(canvas: HTMLCanvasElement, mode: "cover" | "reveal", done?: () => void) {
   const ctx = canvas.getContext("2d");
-  if (!ctx) return done?.();
+  if (!ctx || document.documentElement.dataset.theme === "win98") return done?.();
   const w = window.innerWidth;
   const h = window.innerHeight;
   canvas.width = w;

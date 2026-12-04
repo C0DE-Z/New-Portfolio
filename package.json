@@ -10,8 +10,10 @@
   },
   "dependencies": {
     "@c0dez/github-repo-fetcher": "^3.0.1",
+    "@emotion/is-prop-valid": "^1.4.0",
     "@geist-ui/icons": "^1.0.2",
     "@radix-ui/react-tooltip": "^1.1.8",
+    "@react95/icons": "^2.15.0",
     "@tailwindcss/typography": "^0.5.19",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -28,7 +30,9 @@
     "react-dom": "^18.2.0",
     "react-icons": "^5.5.0",
     "react-markdown": "^10.1.0",
+    "react95": "^4.0.0",
     "shadcn-ui": "^0.9.4",
+    "styled-components": "^6.7.0",
     "tailwind-merge": "^3.0.2",
     "tailwindcss-animate": "^1.0.7",
     "three": "^0.170.0"

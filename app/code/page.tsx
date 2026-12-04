@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { WipeReveal, WipeLink, useWipeNav } from "@/app/components/wipe";
 import Markdown from "@/app/components/markdown";
+import { applyTheme, themeForCode } from "@/app/lib/theme";
 
 type PlanResult = {
   title: string;
@@ -21,10 +22,6 @@ export default function CodePage() {
   const ref = useRef<HTMLInputElement>(null);
   const [go, wipe] = useWipeNav();
 
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
-
   const slowDownMessages = ["slow down", "take it easy", "calma", "wait"];
   const deniedMessages = ["if you're lost it's okay", "try help", "I don't think so", "it's okay to be wrong", "don't worry",
      "my back is killing me", "don't lose hope", "try another code", "listen to black midi there pretty cool", "have you ever thought about whats next? nah me neither", 
@@ -41,6 +38,13 @@ export default function CodePage() {
     }
     if (code.toLowerCase() === "login") {
       go("/login");
+      return;
+    }
+    const theme = themeForCode(code);
+    if (theme !== undefined) {
+      applyTheme(theme);
+      setStatus(theme ? "welcome to windows 98. type default to go back" : "back to normal");
+      setValue("");
       return;
     }
     if (/^(hey+|hello+|hi+|hiya|howdy|yo+|sup|greetings|good (morning|afternoon|evening)|hola|heya|hallo)[\s!.,?]*$/i.test(code)) {
@@ -152,7 +156,6 @@ export default function CodePage() {
             }}
             autoComplete="off"
             spellCheck={false}
-            autoFocus
             aria-label="Enter a code"
             maxLength={128}
             onKeyDown={(e) => {

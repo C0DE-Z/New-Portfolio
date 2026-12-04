@@ -1,13 +1,24 @@
 import type { NextConfig } from "next";
+import path from "node:path";
 
+const hookDir = path.resolve("node_modules/react95/dist/common/hooks");
 const nextConfig: NextConfig = {
+  webpack(config) {
+    const shim = path.resolve("app/lib/react95-focus-visible.ts");
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      [path.join(hookDir, "useIsFocusVisible.mjs")]: shim,
+      [path.join(hookDir, "useIsFocusVisible.js")]: shim,
+    };
+    return config;
+  },
   async headers() {
     return [
       {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=(self)" },
         ],
