@@ -413,6 +413,18 @@ body {
 }
 .file::before {
   grid-row: 1;
+  grid-column: 1;
+  align-self: center;
+  margin-right: 0;
+  width: 1em;
+  height: 0.8em;
+  border: 0;
+  border-radius: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 13' fill='none' stroke='%23777' stroke-width='1.2'%3E%3Cpath d='M1 1.5h5l1.5 2H15v8.5H1z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.file > a {
+  grid-row: 1;
+  grid-column: 2;
 }
 .file small {
   grid-column: 2;
