@@ -6,7 +6,7 @@ export default function Home() {
     <main className="screen">
       <WipeReveal />
       <div className="center rounded">
-        <h1>Hey, I&apos;m <Scramble base="Code-Z" alt="Nick" /></h1>
+        <h1>Hey, I&apos;m <Scramble base="Nick" alt="CodeZ" /></h1>
         <nav className="links">
           <WipeLink href="/projects">things</WipeLink>
           <WipeLink href="/contact">social</WipeLink>
