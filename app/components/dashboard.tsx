@@ -1,103 +1,120 @@
 "use client";
-import { useRef, useState } from "react";
+import Image from "next/image";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { WipeReveal, useWipeNav } from "@/app/components/wipe";
+import ProjectEditor, { NewProject, Stamp, type Plan, type Proj, type ProjectValues, type Send } from "@/app/components/project-editor";
+import { usePageNav } from "@/app/components/page-link";
+import { api, uploadImages } from "@/app/lib/api-client";
 
-type Log = { id: string; body: string; created: string; updated: string | null };
 type Post = { id: string; title: string; body: string; created: string; updated: string | null; files: number };
-type PlanTodo = { text: string; done: boolean };
-type Plan = {
-  id: string;
-  projectId: string | null;
-  name: string;
-  summary: string;
-  status: string;
-  keywords: string[];
-  storyboard: string;
-  todos: PlanTodo[];
-  created: string;
-  updated: string | null;
-};
-type Proj = {
-  id: string;
-  name: string;
-  slug: string;
-  summary: string;
-  body: string;
-  link: string;
-  created: string;
-  updated: string | null;
-  files: number;
-  logs: Log[];
-};
-
 type Tab = "projects" | "posts" | "new project" | "new post";
+type Show = "all" | "published" | "drafts" | "pinned";
 const TABS: Tab[] = ["projects", "posts", "new project", "new post"];
-const formatTodos = (todos: PlanTodo[]) => todos.map((todo) => `- [${todo.done ? "x" : " "}] ${todo.text}`).join("\n");
-
-const fmt = (s: string) => new Date(s).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-
-function Stamp({ created, updated }: { created: string; updated: string | null }) {
-  return (
-    <span className="dash-meta" suppressHydrationWarning>
-      created {fmt(created)}
-      {updated ? ` · edited ${fmt(updated)}` : ""}
-    </span>
-  );
-}
+const SHOWS: Show[] = ["all", "published", "drafts", "pinned"];
 
 export default function Dashboard({ posts, projects, plans }: { posts: Post[]; projects: Proj[]; plans: Plan[] }) {
   const router = useRouter();
-  const [go, wipe] = useWipeNav();
+  const go = usePageNav();
   const [tab, setTab] = useState<Tab>("projects");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const [syncing, startSync] = useTransition();
+  /** undefined until the address has been read */
+  const [openId, setOpenId] = useState<string | null>();
+  const [query, setQuery] = useState("");
+  const [show, setShow] = useState<Show>("all");
+  const [dirty, setDirty] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const [logs, setLogs] = useState<Record<string, string>>({});
-  const [planFormProject, setPlanFormProject] = useState<string | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const projRef = useRef<HTMLFormElement>(null);
   const [names, setNames] = useState<string[]>([]);
-  const [pnames, setPnames] = useState<string[]>([]);
 
-  const call = async (url: string, method: string, json?: unknown, ok = "saved") => {
-    const res = await fetch(url, {
-      method,
-      headers: json ? { "Content-Type": "application/json" } : undefined,
-      body: json ? JSON.stringify(json) : undefined,
-    });
-    if (res.ok) {
-      setStatus(ok);
-      router.refresh();
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setStatus(data.error ?? "failed");
+  const unsaved = Object.values(dirty).some(Boolean) || Object.keys(draft).length > 0;
+  const markDirty = useCallback((key: string, value: boolean) => {
+    setDirty((old) => (Boolean(old[key]) === value ? old : { ...old, [key]: value }));
+  }, []);
+
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  useEffect(() => {
+    setOpenId(window.location.hash.match(/^#project-(.+)$/)?.[1] ?? null);
+  }, []);
+
+  /**
+   * Keeps the open project in the address, so a reload or a link returns to it. This waits for a
+   * running refresh: Next restores its previous data on replaceState and would undo that refresh.
+   */
+  useEffect(() => {
+    if (openId === undefined || syncing) return;
+    const { pathname, search, hash } = window.location;
+    const next = openId ? `#project-${openId}` : "";
+    if (hash !== next) window.history.replaceState(null, "", `${pathname}${search}${next}`);
+  }, [openId, syncing]);
+
+  const mayLeave = () => !unsaved || confirm("discard unsaved changes?");
+  const refresh = () => startSync(() => router.refresh());
+
+  /** Runs one request at a time, so a double click cannot post twice. */
+  const exclusive = async (task: () => Promise<boolean>) => {
+    if (sending.current) return false;
+    sending.current = true;
+    setBusy(true);
+    try {
+      return await task();
+    } finally {
+      sending.current = false;
+      setBusy(false);
     }
-    return res.ok;
   };
 
-  const submit = async (e: React.FormEvent<HTMLFormElement>, url: string, form: React.RefObject<HTMLFormElement>, clear: () => void, ok: string, next: Tab) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setStatus("uploading...");
-    try {
-      const res = await fetch(url, { method: "POST", body: new FormData(e.currentTarget) });
-      if (res.ok) {
-        form.current?.reset();
-        clear();
-        setStatus(ok);
-        setTab(next);
-        router.refresh();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setStatus(data.error ?? "failed");
+  const send: Send = (url, method, body, done = "saved") =>
+    exclusive(async () => {
+      setStatus("saving...");
+      const result = await api(url, method, body);
+      setStatus(result.ok ? done : result.error);
+      if (result.ok) refresh();
+      return result.ok;
+    });
+
+  const upload = (id: string, files: File[]) =>
+    exclusive(async () => {
+      const failed = await uploadImages(id, files, setStatus);
+      const added = files.length - failed.length;
+      setStatus([added ? `${added} image${added > 1 ? "s" : ""} added` : "", ...failed].filter(Boolean).join(" · "));
+      if (added) refresh();
+      return failed.length === 0;
+    });
+
+  const createProject = (values: ProjectValues, files: File[]) =>
+    exclusive(async () => {
+      setStatus("creating...");
+      const result = await api("/api/projects", "POST", values);
+      if (!result.ok) {
+        setStatus(result.error);
+        return false;
       }
-    } catch {
-      setStatus("failed");
+      const id = String(result.data.id);
+      const failed = files.length ? await uploadImages(id, files, setStatus) : [];
+      setStatus(["project created", ...failed].join(" · "));
+      setTab("projects");
+      setOpenId(id);
+      refresh();
+      return true;
+    });
+
+  const createPost = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    if (await send("/api/posts", "POST", new FormData(form), "posted")) {
+      form.reset();
+      setNames([]);
+      setTab("posts");
     }
-    setBusy(false);
   };
 
   const d = (k: string, fallback: string) => draft[k] ?? fallback;
@@ -105,230 +122,143 @@ export default function Dashboard({ posts, projects, plans }: { posts: Post[]; p
   const stop = () => {
     setEditing(null);
     setDraft({});
-    setPlanFormProject(null);
-  };
-
-  const saveProject = async (p: Proj) => {
-    const ok = await call(
-      `/api/projects/${p.id}`,
-      "PATCH",
-      { name: d("name", p.name), summary: d("summary", p.summary), link: d("link", p.link), body: d("body", p.body) },
-      "project saved"
-    );
-    if (ok) stop();
   };
 
   const savePost = async (p: Post) => {
-    const ok = await call(`/api/posts/${p.id}`, "PATCH", { title: d("title", p.title), body: d("body", p.body) }, "post saved");
-    if (ok) stop();
+    if (await send(`/api/posts/${p.id}`, "PATCH", { title: d("title", p.title), body: d("body", p.body) }, "post saved")) stop();
   };
 
-  const savePlan = async (p: Plan) => {
-    const ok = await call(
-      `/api/plans/${p.id}`,
-      "PATCH",
-      {
-        summary: d("planSummary", p.summary),
-        status: d("planStatus", p.status),
-        keywords: d("planKeywords", p.keywords.join(", ")),
-        storyboard: d("storyboard", p.storyboard),
-        todos: d("todos", formatTodos(p.todos)),
-        codeword: d("planCodeword", ""),
-      },
-      "plan saved",
-    );
-    if (ok) stop();
+  const switchTab = (next: Tab) => {
+    if (next === tab && !(next === "projects" && openId)) return;
+    if (!mayLeave()) return;
+    stop();
+    setOpenId(null);
+    setStatus("");
+    setTab(next);
   };
 
-  const createPlan = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (busy) return;
-    const form = e.currentTarget;
-    setBusy(true);
-    setStatus("saving plan...");
-    try {
-      const res = await fetch("/api/plans", { method: "POST", body: new FormData(form) });
-      if (res.ok) {
-        form.reset();
-        setPlanFormProject(null);
-        setStatus("plan saved");
-        router.refresh();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setStatus(data.error ?? "failed");
-      }
-    } catch {
-      setStatus("failed");
+  const removeProject = (p: Proj) => {
+    const parts = [
+      p.images.length ? `${p.images.length} image(s)` : "",
+      p.logs.length ? `${p.logs.length} devlog(s)` : "",
+      plans.some((plan) => plan.projectId === p.id) ? "its plan" : "",
+    ].filter(Boolean);
+    if (confirm(`delete "${p.name}"${parts.length ? ` with ${parts.join(", ")}` : ""}? this cannot be undone.`)) {
+      void send(`/api/projects/${p.id}`, "DELETE", undefined, `deleted ${p.name}`);
     }
-    setBusy(false);
-  };
-
-  const saveLog = async (p: Proj, l: Log) => {
-    const ok = await call(`/api/projects/${p.id}/devlog/${l.id}`, "PATCH", { body: d("log", l.body) }, "devlog saved");
-    if (ok) stop();
-  };
-
-  const addLog = async (id: string) => {
-    const body = logs[id]?.trim();
-    if (!body) return;
-    if (await call(`/api/projects/${id}/devlog`, "POST", { body }, "devlog added")) setLogs({ ...logs, [id]: "" });
-  };
-
-  const del = async (url: string, what: string) => {
-    if (confirm(`delete this ${what}?`)) await call(url, "DELETE", undefined, "deleted");
   };
 
   const logout = async () => {
+    if (!mayLeave()) return;
     await fetch("/api/logout", { method: "POST" });
     go("/");
   };
 
+  const open = projects.find((p) => p.id === openId);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const visible = projects.filter((p) => {
+    if (show === "published" && p.hidden) return false;
+    if (show === "drafts" && !p.hidden) return false;
+    if (show === "pinned" && !p.pinned) return false;
+    const text = [p.name, p.summary, p.status, ...p.tags].join(" ").toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+
   return (
     <main className="screen">
-      <WipeReveal />
-      {wipe}
       <div className="center dash">
-        <h1 className="prompt">dashboard</h1>
-        <nav className="dash-tabs" aria-label="Dashboard sections">
-          {TABS.map((t) => (
-            <button key={t} type="button" className={t === tab ? "on" : ""} aria-pressed={t === tab} onClick={() => { setTab(t); stop(); }}>
-              {t}
-              {t === "projects" ? ` (${projects.length})` : t === "posts" ? ` (${posts.length})` : ""}
-            </button>
-          ))}
-        </nav>
-        <p className="entry-status" role="status" aria-live="polite">{status}&nbsp;</p>
+        <div className="dash-top">
+          <h1 className="prompt">dashboard</h1>
+          <nav className="dash-tabs" aria-label="Dashboard sections">
+            {TABS.map((t) => (
+              <button key={t} type="button" className={t === tab ? "on" : ""} aria-pressed={t === tab} onClick={() => switchTab(t)}>
+                {t}
+                {t === "projects" ? ` (${projects.length})` : t === "posts" ? ` (${posts.length})` : ""}
+              </button>
+            ))}
+          </nav>
+          <p className="entry-status" role="status" aria-live="polite">{status}&nbsp;</p>
+        </div>
 
-        {tab === "projects" && (
-          <div className="dash-list">
-            {projects.length === 0 && <span className="dash-meta">no projects yet</span>}
-            {projects.map((p) => {
-              const plan = plans.find((candidate) => candidate.projectId === p.id);
-              return (
-              <article key={p.id} className="dash-card">
-                {editing === p.id ? (
-                  <>
-                    <input aria-label="Project name" value={d("name", p.name)} maxLength={100} onChange={(e) => setD("name", e.target.value)} placeholder="name" />
-                    <input aria-label="Project summary" value={d("summary", p.summary)} maxLength={300} onChange={(e) => setD("summary", e.target.value)} placeholder="summary" />
-                    <input aria-label="Project link" value={d("link", p.link)} maxLength={500} onChange={(e) => setD("link", e.target.value)} placeholder="link" />
-                    <textarea aria-label="Project write-up" rows={8} value={d("body", p.body)} onChange={(e) => setD("body", e.target.value)} placeholder="write-up (markdown)" />
-                    <div className="dash-actions">
-                      <button type="button" onClick={() => saveProject(p)}>save</button>
-                      <button type="button" onClick={stop}>cancel</button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <header>
-                      <span>{p.name}</span>
-                      <div className="dash-actions">
-                        <a href={`/projects/${p.slug}`} target="_blank" rel="noreferrer">view</a>
-                        <button type="button" onClick={() => { stop(); setEditing(p.id); }}>edit</button>
-                        <button type="button" onClick={() => del(`/api/projects/${p.id}`, "project")}>delete</button>
-                      </div>
-                    </header>
-                    {p.summary && <span>{p.summary}</span>}
-                    <Stamp created={p.created} updated={p.updated} />
-                  </>
-                )}
-                <span className="dash-meta">devlog ({p.logs.length})</span>
-                {p.logs.map((l) => (
-                  <div key={l.id} className="dash-log">
-                    {editing === l.id ? (
-                      <>
-                        <textarea rows={4} value={d("log", l.body)} onChange={(e) => setD("log", e.target.value)} />
-                        <div className="dash-actions">
-                          <button type="button" onClick={() => saveLog(p, l)}>save</button>
-                          <button type="button" onClick={stop}>cancel</button>
-                        </div>
-                      </>
+        {tab === "projects" && open && (
+          <ProjectEditor
+            key={open.id}
+            project={open}
+            plan={plans.find((plan) => plan.projectId === open.id)}
+            busy={busy}
+            syncing={syncing}
+            send={send}
+            markDirty={markDirty}
+            onUpload={(files) => void upload(open.id, files)}
+            onClose={() => {
+              if (mayLeave()) setOpenId(null);
+            }}
+          />
+        )}
+
+        {tab === "projects" && !open && (
+          <>
+            <div className="dash-row">
+              <label className="dash-field">
+                <span>search</span>
+                <input type="search" value={query} placeholder="name, tag, status" onChange={(e) => setQuery(e.target.value)} />
+              </label>
+              <label className="dash-field">
+                <span>show</span>
+                <select value={show} onChange={(e) => setShow(e.target.value as Show)}>
+                  {SHOWS.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {visible.length === 0 && <span className="dash-meta">{projects.length ? "nothing matches" : "no projects yet"}</span>}
+            <ul className="dash-projects">
+              {visible.map((p) => {
+                const plan = plans.find((candidate) => candidate.projectId === p.id);
+                return (
+                  <li key={p.id}>
+                    {p.images[0] ? (
+                      <Image src={`/api/media/${p.images[0].id}`} alt="" width={96} height={64} unoptimized />
                     ) : (
-                      <>
-                        <span>{l.body}</span>
-                        <Stamp created={l.created} updated={l.updated} />
-                        <div className="dash-actions">
-                          <button type="button" onClick={() => { stop(); setEditing(l.id); }}>edit</button>
-                          <button type="button" onClick={() => del(`/api/projects/${p.id}/devlog/${l.id}`, "devlog entry")}>delete</button>
-                        </div>
-                      </>
+                      <span className="dash-noimage" aria-hidden="true" />
                     )}
-                  </div>
-                ))}
-                <textarea
-                  aria-label={`New devlog entry for ${p.name}`}
-                  rows={2}
-                  placeholder="new devlog entry (markdown)"
-                  value={logs[p.id] ?? ""}
-                  onChange={(e) => setLogs({ ...logs, [p.id]: e.target.value })}
-                />
-                <div className="dash-actions">
-                  <button type="button" onClick={() => addLog(p.id)}>add devlog</button>
-                </div>
-                <section className="dash-plan">
-                  <header>
-                    <span className="dash-meta">project plan</span>
-                    {plan && editing !== plan.id && (
-                      <div className="dash-actions">
-                        <button type="button" onClick={() => { stop(); setEditing(plan.id); }}>edit plan</button>
-                        <button type="button" onClick={() => del(`/api/plans/${plan.id}`, "plan")}>delete plan</button>
-                      </div>
-                    )}
-                  </header>
-                  {plan ? editing === plan.id ? (
-                    <>
-                      <input aria-label="Plan summary" value={d("planSummary", plan.summary)} maxLength={300} onChange={(e) => setD("planSummary", e.target.value)} placeholder="one-line summary" />
-                      <select aria-label="Plan status" value={d("planStatus", plan.status)} onChange={(e) => setD("planStatus", e.target.value)}>
-                        <option value="idea">idea</option>
-                        <option value="planned">planned</option>
-                        <option value="in progress">in progress</option>
-                        <option value="paused">paused</option>
-                      </select>
-                      <input aria-label="Plan keywords" value={d("planKeywords", plan.keywords.join(", "))} onChange={(e) => setD("planKeywords", e.target.value)} placeholder="keywords, comma separated" />
-                      <textarea aria-label="Plan storyboard and notes" rows={7} value={d("storyboard", plan.storyboard)} onChange={(e) => setD("storyboard", e.target.value)} placeholder="storyboard / notes (markdown)" />
-                      <textarea aria-label="Plan todos" rows={6} value={d("todos", formatTodos(plan.todos))} onChange={(e) => setD("todos", e.target.value)} placeholder={"todos, one per line\n- [ ] not started\n- [x] completed"} />
-                      <input aria-label="Replace project codeword (optional)" type="password" autoComplete="new-password" value={d("planCodeword", "")} onChange={(e) => setD("planCodeword", e.target.value)} placeholder="new codeword (blank keeps current)" />
-                      <div className="dash-actions">
-                        <button type="button" onClick={() => savePlan(plan)}>save plan</button>
-                        <button type="button" onClick={stop}>cancel</button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <span>{plan.status}{plan.summary ? ` · ${plan.summary}` : ""}</span>
-                      {plan.keywords.length > 0 && <span className="dash-meta">{plan.keywords.join(" · ")}</span>}
-                      <span className="dash-meta">{plan.todos.filter((todo) => todo.done).length}/{plan.todos.length} todos complete · revealed through words</span>
-                      <Stamp created={plan.created} updated={plan.updated} />
-                    </>
-                  ) : planFormProject === p.id ? (
-                    <form onSubmit={createPlan} className="dash-form">
-                      <input type="hidden" name="projectId" value={p.id} />
-                      <input type="password" name="codeword" aria-label="Project codeword" placeholder="project codeword" maxLength={128} required autoComplete="new-password" />
-                      <input name="summary" aria-label="Plan summary" placeholder="one-line summary" maxLength={300} autoComplete="off" />
-                      <select name="status" aria-label="Plan status" defaultValue="idea">
-                        <option value="idea">idea</option>
-                        <option value="planned">planned</option>
-                        <option value="in progress">in progress</option>
-                        <option value="paused">paused</option>
-                      </select>
-                      <input name="keywords" aria-label="Plan keywords" placeholder="keywords, comma separated" autoComplete="off" />
-                      <textarea name="storyboard" aria-label="Plan storyboard and notes" placeholder="storyboard / notes (markdown)" rows={7} />
-                      <textarea name="todos" aria-label="Plan todos" placeholder={"todos, one per line\n- [ ] not started\n- [x] completed"} rows={6} />
-                      <div className="dash-actions">
-                        <button type="submit" className="button" disabled={busy}>save project plan</button>
-                        <button type="button" onClick={() => setPlanFormProject(null)}>cancel</button>
-                      </div>
-                    </form>
-                  ) : (
-                    <div className="dash-actions">
-                      <span className="dash-meta">no private plan</span>
-                      <button type="button" onClick={() => setPlanFormProject(p.id)}>add plan</button>
+                    <div className="dash-project-text">
+                      <h2>
+                        {p.name}
+                        {p.pinned && <span className="dash-badge">pinned</span>}
+                        {p.hidden && <span className="dash-badge">draft</span>}
+                        {p.status && <span className="dash-badge">{p.status}</span>}
+                      </h2>
+                      {p.summary && <span>{p.summary}</span>}
+                      <span className="dash-meta">
+                        {p.images.length} images · {p.logs.length} devlogs · {plan ? `plan ${plan.todos.filter((todo) => todo.done).length}/${plan.todos.length}` : "no plan"}
+                        {[p.readme && "readme", p.stats && "github", p.demo && "demo"].filter(Boolean).map((extra) => ` · ${extra}`)}
+                      </span>
+                      {p.tags.length > 0 && <span className="dash-meta">{p.tags.join(" · ")}</span>}
                     </div>
-                  )}
-                </section>
-              </article>
-              );
-            })}
-          </div>
+                    <div className="dash-actions">
+                      <button type="button" className="dash-btn primary" disabled={busy || syncing} aria-label={`Edit ${p.name}`} onClick={() => { setStatus(""); setOpenId(p.id); }}>
+                        edit
+                      </button>
+                      <a className="dash-btn" href={`/projects/${p.slug}`} target="_blank" rel="noreferrer" aria-label={`View ${p.name}`}>
+                        view
+                      </a>
+                      <button type="button" className="dash-btn" disabled={busy || syncing} onClick={() => send(`/api/projects/${p.id}`, "PATCH", { pinned: !p.pinned }, p.pinned ? `unpinned ${p.name}` : `pinned ${p.name}`)}>
+                        {p.pinned ? "unpin" : "pin"}
+                      </button>
+                      <button type="button" className="dash-btn" disabled={busy || syncing} onClick={() => send(`/api/projects/${p.id}`, "PATCH", { hidden: !p.hidden }, p.hidden ? `published ${p.name}` : `${p.name} is now a draft`)}>
+                        {p.hidden ? "publish" : "unpublish"}
+                      </button>
+                      <button type="button" className="dash-btn danger" disabled={busy || syncing} aria-label={`Delete ${p.name}`} onClick={() => removeProject(p)}>
+                        delete
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
 
         {tab === "posts" && (
@@ -354,7 +284,7 @@ export default function Dashboard({ posts, projects, plans }: { posts: Post[]; p
                       </span>
                       <div className="dash-actions">
                         <button type="button" onClick={() => { stop(); setEditing(p.id); }}>edit</button>
-                        <button type="button" onClick={() => del(`/api/posts/${p.id}`, "post")}>delete</button>
+                        <button type="button" onClick={() => { if (confirm(`delete the post "${p.title}"?`)) void send(`/api/posts/${p.id}`, "DELETE", undefined, "post deleted"); }}>delete</button>
                       </div>
                     </header>
                     <Stamp created={p.created} updated={p.updated} />
@@ -367,8 +297,7 @@ export default function Dashboard({ posts, projects, plans }: { posts: Post[]; p
 
         {tab === "new post" && (
           <form
-            ref={formRef}
-            onSubmit={(e) => submit(e, "/api/posts", formRef, () => setNames([]), "posted", "posts")}
+            onSubmit={createPost}
             className="dash-form"
           >
             <input name="title" aria-label="Post title" placeholder="title" maxLength={200} required autoComplete="off" />
@@ -382,23 +311,7 @@ export default function Dashboard({ posts, projects, plans }: { posts: Post[]; p
           </form>
         )}
 
-        {tab === "new project" && (
-          <form
-            ref={projRef}
-            onSubmit={(e) => submit(e, "/api/projects", projRef, () => setPnames([]), "project posted", "projects")}
-            className="dash-form"
-          >
-            <input name="name" aria-label="Project name" placeholder="name" maxLength={100} required autoComplete="off" />
-            <input name="summary" aria-label="Project summary" placeholder="one-line summary" maxLength={300} autoComplete="off" />
-            <input name="link" aria-label="Project link (optional)" placeholder="link (https://...) optional" maxLength={500} autoComplete="off" />
-            <textarea name="body" aria-label="Project write-up" placeholder="write-up (markdown)" rows={6} />
-            <label className="dash-file">
-              <span>{pnames.length ? pnames.join(", ") : "attach image"}</span>
-              <input type="file" name="files" multiple accept="image/*" onChange={(e) => setPnames(Array.from(e.target.files ?? []).map((f) => f.name))} />
-            </label>
-            <button type="submit" className="button" disabled={busy}>add project</button>
-          </form>
-        )}
+        {tab === "new project" && <NewProject busy={busy} markDirty={markDirty} onCreate={createProject} />}
 
         <button type="button" className="back dash-out" onClick={logout}>
           &lt; logout

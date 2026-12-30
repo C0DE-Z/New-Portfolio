@@ -4,7 +4,7 @@ const globalForDb = globalThis as unknown as { pool?: Pool; ready?: Promise<unkn
 
 export const pool = (globalForDb.pool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 3 }));
 
-const SCHEMA_V = 6;
+const SCHEMA_V = 8;
 
 export function ready() {
   if (globalForDb.readyV !== SCHEMA_V) {
@@ -34,6 +34,15 @@ export function ready() {
     await pool.query("CREATE INDEX IF NOT EXISTS devlogs_project_id_idx ON devlogs (project_id)");
     await pool.query("ALTER TABLE projects ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ");
     await pool.query("ALTER TABLE devlogs ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ");
+    await pool.query("ALTER TABLE projects ADD COLUMN IF NOT EXISTS tags JSONB NOT NULL DEFAULT '[]'::jsonb");
+    await pool.query("ALTER TABLE projects ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT ''");
+    await pool.query("ALTER TABLE projects ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT false");
+    await pool.query("ALTER TABLE projects ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT false");
+    await pool.query("ALTER TABLE projects ADD COLUMN IF NOT EXISTS repo TEXT NOT NULL DEFAULT ''");
+    await pool.query("ALTER TABLE projects ADD COLUMN IF NOT EXISTS demo TEXT NOT NULL DEFAULT ''");
+    await pool.query("ALTER TABLE projects ADD COLUMN IF NOT EXISTS readme BOOLEAN NOT NULL DEFAULT false");
+    await pool.query("ALTER TABLE projects ADD COLUMN IF NOT EXISTS stats BOOLEAN NOT NULL DEFAULT false");
+    await pool.query("ALTER TABLE media ADD COLUMN IF NOT EXISTS position INT NOT NULL DEFAULT 0");
     await pool.query(
       "CREATE TABLE IF NOT EXISTS plans (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), slug TEXT UNIQUE, project_id UUID, salt TEXT, hash TEXT, name TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'idea', keywords JSONB NOT NULL DEFAULT '[]'::jsonb, storyboard TEXT NOT NULL DEFAULT '', todos JSONB NOT NULL DEFAULT '[]'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ)"
     );
@@ -66,7 +75,23 @@ export function ready() {
   }));
 }
 
-export type Project = { id: string; slug: string; name: string; summary: string; body: string; link: string | null; created_at: Date };
+export type Project = {
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+  body: string;
+  link: string | null;
+  tags: string[];
+  status: string;
+  pinned: boolean;
+  hidden: boolean;
+  repo: string;
+  demo: string;
+  readme: boolean;
+  stats: boolean;
+  created_at: Date;
+};
 export type Devlog = { id: string; project_id: string; body: string; created_at: Date };
 export type PlanTodo = { text: string; done: boolean };
 export type Plan = {

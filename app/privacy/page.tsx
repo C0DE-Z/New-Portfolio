@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { WipeLink } from "@/app/components/wipe";
+import PageLink from "@/app/components/page-link";
 
 export const metadata: Metadata = {
   title: "Privacy policy | Code-Z",
@@ -12,7 +12,7 @@ export default function PrivacyPolicy() {
     <main className="screen">
       <article className="center doc privacy-policy">
         <h1 className="prompt">privacy policy</h1>
-        <p>Last updated: November 22, 2026</p>
+        <p>Last updated: December 29, 2026</p>
         <p>
           This is a personal developer portfolio. It has no visitor analytics, advertising, contact form, or
           third-party tracking pixels. This page describes what the site itself does; hosting and database
@@ -61,7 +61,10 @@ export default function PrivacyPolicy() {
           Links to GitHub, LeetCode, project demos, and other external sites take you to those services. Their
           privacy practices apply once you leave this site. The portfolio fonts and visual assets are served
           locally; no third-party font service is contacted by the page. Images embedded in project Markdown
-          are limited to same-site URLs so they do not silently contact external image hosts.
+          are limited to same-site URLs so they do not silently contact external image hosts. Project readmes and
+          repository activity are fetched from GitHub by this site&apos;s server, images included, so reading them does
+          not connect your browser to GitHub. A project demo loads content from another site, such as YouTube,
+          only after you press &quot;run demo&quot;.
         </p>
 
         <h2>Retention and requests</h2>
@@ -77,12 +80,12 @@ export default function PrivacyPolicy() {
         <p>
           This portfolio is not designed to collect information from children. The site is also not intended for childern under the age of 13. As it contains unfilted content that may not be suitable for young audiences.
         </p>
-        <WipeLink href="/contact" className="back">
+        <PageLink href="/contact" className="back">
           &lt; contact
-        </WipeLink>
-        <WipeLink href="/" className="back">
+        </PageLink>
+        <PageLink href="/" className="back">
           &lt; home
-        </WipeLink>
+        </PageLink>
       </article>
     </main>
   );

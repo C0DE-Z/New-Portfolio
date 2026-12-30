@@ -1,5 +1,6 @@
 import Image from "next/image";
 import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 const components: Components = {
   img({ src, alt, title }) {
@@ -29,5 +30,5 @@ const components: Components = {
 };
 
 export default function Markdown({ children }: { children: string }) {
-  return <ReactMarkdown components={components}>{children}</ReactMarkdown>;
+  return <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{children}</ReactMarkdown>;
 }

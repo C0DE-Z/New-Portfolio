@@ -1,6 +1,7 @@
-import { WipeReveal, WipeLink } from "@/app/components/wipe";
-import { pool, ready, type Project } from "@/app/lib/db";
-import FileOpen from "@/app/components/file-open";
+import PageLink from "@/app/components/page-link";
+import ProjectList, { type ListedProject } from "@/app/components/project-list";
+import { pool, ready } from "@/app/lib/db";
+import { sectionsOf } from "@/app/lib/project-fields";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -9,35 +10,41 @@ export const metadata = {
   alternates: { canonical: "/projects" },
 };
 
-async function load() {
+type Row = Omit<ListedProject, "sections"> & Parameters<typeof sectionsOf>[0];
+
+async function load(): Promise<ListedProject[]> {
   await ready();
-  return (await pool.query("SELECT slug, name, summary FROM projects ORDER BY created_at DESC")).rows as Pick<
-    Project,
-    "slug" | "name" | "summary"
-  >[];
+  const rows = (
+    await pool.query(
+      "SELECT slug, name, summary, tags, status, pinned, link, repo, demo, readme, stats, EXTRACT(YEAR FROM created_at)::int AS year, (SELECT COUNT(*) FROM media WHERE post_id = projects.id)::int AS images, (SELECT COUNT(*) FROM devlogs WHERE project_id = projects.id)::int AS logs FROM projects WHERE NOT hidden ORDER BY pinned DESC, created_at DESC",
+    )
+  ).rows as Row[];
+  return rows.map((row) => ({
+    slug: row.slug,
+    name: row.name,
+    summary: row.summary,
+    tags: row.tags,
+    status: row.status,
+    pinned: row.pinned,
+    year: row.year,
+    link: row.link,
+    sections: sectionsOf(row),
+  }));
 }
 
 export default async function Projects() {
   const rows = await load();
   return (
     <main className="screen">
-      <WipeReveal />
-      <div className="center list">
+      <div className="center list projects">
         <h1 className="prompt">things</h1>
-        <ul>
-          {rows.map((p) => (
-            <li key={p.slug} className="file">
-              <FileOpen href={`/projects/${p.slug}`} name={p.name} />
-              {p.summary && <small>{p.summary}</small>}
-            </li>
-          ))}
-        </ul>
+        <ProjectList projects={rows} />
         <a className="button" href="https://github.com/C0DE-Z" target="_blank" rel="noopener noreferrer">
           github
         </a>
-        <WipeLink href="/" className="back">
+        <PageLink href="/" className="back">
           &lt; back
-        </WipeLink>
+        </PageLink>
       </div>
     </main>
   );

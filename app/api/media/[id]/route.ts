@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { isAdmin } from "@/app/lib/auth";
 import { pool, ready } from "@/app/lib/db";
 
 export const runtime = "nodejs";
@@ -9,14 +10,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { id } = await params;
   if (!UUID.test(id)) return new Response("Not found", { status: 404 });
   await ready();
-  const { rows } = await pool.query("SELECT mime, data FROM media WHERE id = $1", [id]);
-  if (!rows[0]) return new Response("Not found", { status: 404 });
+  const { rows } = await pool.query("SELECT m.mime, m.data, COALESCE(p.hidden, false) AS hidden FROM media m LEFT JOIN projects p ON p.id = m.post_id WHERE m.id = $1", [id]);
+  if (!rows[0] || (rows[0].hidden && !(await isAdmin()))) return new Response("Not found", { status: 404 });
   const data = rows[0].data as Buffer;
   const headers: Record<string, string> = {
     "Content-Type": rows[0].mime,
     "Accept-Ranges": "bytes",
     "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "public, max-age=3600, must-revalidate",
+    "Cache-Control": rows[0].hidden ? "private, no-store" : "public, max-age=3600, must-revalidate",
   };
   const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");
   if (m && (m[1] || m[2])) {

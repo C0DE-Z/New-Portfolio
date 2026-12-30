@@ -1,4 +1,4 @@
-import { WipeReveal, WipeLink } from "@/app/components/wipe";
+import PageLink from "@/app/components/page-link";
 
 export const metadata = {
   title: "Code-Z | Contact",
@@ -9,7 +9,6 @@ export const metadata = {
 export default function Contact() {
   return (
     <main className="screen">
-      <WipeReveal />
       <div className="center list contact">
         <h1 className="prompt">social</h1>
         <ul>
@@ -33,9 +32,9 @@ export default function Contact() {
           </li>
           
         </ul>
-        <WipeLink href="/" className="back">
+        <PageLink href="/" className="back">
           &lt; back
-        </WipeLink>
+        </PageLink>
       </div>
     </main>
   );

@@ -12,8 +12,9 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { coverField, FIELD_MS, releaseField } from "@/app/lib/field-fx";
 
-type TransitionMode = "wipe" | "ascii" | "terminal" | "scanline" | "scramble" | "minimal";
+type TransitionMode = "burst" | "ascii" | "terminal" | "scanline" | "scramble" | "minimal";
 type TransitionDirection = "left" | "right" | "down";
 type DisplaySettings = {
   dyslexiaFont: boolean;
@@ -41,7 +42,7 @@ type TransitionSettings = {
 };
 
 const DEFAULT_TRANSITION: TransitionSettings = {
-  mode: "wipe",
+  mode: "burst",
   duration: 520,
   intensity: 2,
   direction: "left",
@@ -70,7 +71,7 @@ export function useSiteUI() {
 }
 
 function isTransitionMode(value: unknown): value is TransitionMode {
-  return ["wipe", "ascii", "terminal", "scanline", "scramble", "minimal"].includes(String(value));
+  return ["burst", "ascii", "terminal", "scanline", "scramble", "minimal"].includes(String(value));
 }
 
 function readDisplaySettings(): DisplaySettings {
@@ -196,7 +197,13 @@ export default function SiteUI({ children }: { children: ReactNode }) {
         return;
       }
 
-      const current = transition.mode === "wipe" ? { ...transition, mode: "ascii" as const } : transition;
+      if (transition.mode === "burst") {
+        coverField("burst");
+        timers.current.push(window.setTimeout(navigate ?? releaseField, FIELD_MS.burst.cover));
+        return;
+      }
+
+      const current = transition;
       timers.current.forEach(window.clearTimeout);
       timers.current = [];
       setOverlay({ ...current, phase: "cover" });
@@ -308,7 +315,7 @@ export default function SiteUI({ children }: { children: ReactNode }) {
                         setTransition({ ...transition, mode: event.target.value as TransitionMode })
                       }
                     >
-                      <option value="wipe">current / default wipe</option>
+                      <option value="burst">default / ASCII burst</option>
                       <option value="ascii">ASCII reveal</option>
                       <option value="terminal">terminal</option>
                       <option value="scanline">scanline</option>

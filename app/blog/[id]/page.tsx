@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Image from "next/image";
-import { WipeReveal, WipeLink } from "@/app/components/wipe";
+import PageLink from "@/app/components/page-link";
 import { pool, ready, type Media, type Post } from "@/app/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,6 @@ export default async function BlogPost({ params }: { params: Promise<{ id: strin
   const media = (await pool.query("SELECT id, name, mime FROM media WHERE post_id = $1 ORDER BY created_at", [id])).rows as Media[];
   return (
     <main className="screen">
-      <WipeReveal />
       <div className="center doc post">
         <h1 className="prompt">{post.title}</h1>
         <p className="post-date">{post.created_at.toISOString().slice(0, 10)}</p>
@@ -51,9 +50,9 @@ export default async function BlogPost({ params }: { params: Promise<{ id: strin
             />
           );
         })}
-        <WipeLink href="/code" className="back">
+        <PageLink href="/code" className="back">
           &lt; back
-        </WipeLink>
+        </PageLink>
       </div>
     </main>
   );

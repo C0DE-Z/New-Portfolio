@@ -1,16 +1,15 @@
 import Scramble from "@/app/components/scramble";
-import { WipeLink, WipeReveal } from "@/app/components/wipe";
+import PageLink from "@/app/components/page-link";
 
 export default function Home() {
   return (
     <main className="screen">
-      <WipeReveal />
       <div className="center rounded">
         <h1>Hey, I&apos;m <Scramble base="Nick" alt="CodeZ" /></h1>
         <nav className="links">
-          <WipeLink href="/projects">things</WipeLink>
-          <WipeLink href="/contact">social</WipeLink>
-          <WipeLink href="/code">words</WipeLink>
+          <PageLink href="/projects">things</PageLink>
+          <PageLink href="/contact">social</PageLink>
+          <PageLink href="/code">words</PageLink>
         </nav>
       </div>
     </main>

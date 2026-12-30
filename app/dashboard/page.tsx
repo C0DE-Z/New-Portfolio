@@ -12,10 +12,10 @@ export default async function DashboardPage() {
   if (!(await isAdmin())) redirect("/login");
   await ready();
   const posts = (await pool.query("SELECT id, title, body, created_at, updated_at FROM posts ORDER BY created_at DESC")).rows as (Post & { updated_at: Date | null })[];
-  const projects = (await pool.query("SELECT id, name, slug, summary, body, link, created_at, updated_at FROM projects ORDER BY created_at DESC")).rows as (Project & { updated_at: Date | null })[];
+  const projects = (await pool.query("SELECT id, name, slug, summary, body, link, tags, status, pinned, hidden, repo, demo, readme, stats, created_at, updated_at FROM projects ORDER BY pinned DESC, created_at DESC")).rows as (Project & { updated_at: Date | null })[];
   const plans = (await pool.query("SELECT id, project_id, name, summary, status, keywords, storyboard, todos, created_at, updated_at FROM plans ORDER BY created_at DESC")).rows as (Plan & { updated_at: Date | null })[];
   const logs = (await pool.query("SELECT id, project_id, body, created_at, updated_at FROM devlogs ORDER BY created_at DESC")).rows as (Devlog & { updated_at: Date | null })[];
-  const media = (await pool.query("SELECT post_id FROM media")).rows as Pick<Media, "post_id">[];
+  const media = (await pool.query("SELECT id, post_id, name, size FROM media ORDER BY position, created_at")).rows as Omit<Media, "mime">[];
   const counts = new Map<string, number>();
   media.forEach((m) => counts.set(m.post_id, (counts.get(m.post_id) ?? 0) + 1));
   return (
@@ -27,9 +27,17 @@ export default async function DashboardPage() {
         summary: p.summary,
         body: p.body,
         link: p.link ?? "",
+        tags: p.tags,
+        status: p.status,
+        pinned: p.pinned,
+        hidden: p.hidden,
+        repo: p.repo,
+        demo: p.demo,
+        readme: p.readme,
+        stats: p.stats,
         created: iso(p.created_at)!,
         updated: iso(p.updated_at),
-        files: counts.get(p.id) ?? 0,
+        images: media.filter((m) => m.post_id === p.id).map((m) => ({ id: m.id, name: m.name, size: m.size })),
         logs: logs
           .filter((l) => l.project_id === p.id)
           .map((l) => ({ id: l.id, body: l.body, created: iso(l.created_at)!, updated: iso(l.updated_at) })),

@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { WipeReveal, WipeLink, useWipeNav } from "@/app/components/wipe";
+import PageLink, { usePageNav } from "@/app/components/page-link";
 
 export default function LoginPage() {
   const [value, setValue] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
-  const [go, wipe] = useWipeNav();
+  const go = usePageNav();
 
   useEffect(() => {
     ref.current?.focus();
@@ -38,8 +38,6 @@ export default function LoginPage() {
 
   return (
     <main className="screen" onClick={() => ref.current?.focus()}>
-      <WipeReveal />
-      {wipe}
       <div className="center">
         <h1 className="prompt">login</h1>
         <form onSubmit={submit} className="entry">
@@ -67,9 +65,9 @@ export default function LoginPage() {
           />
         </form>
         <p className="entry-status" role="status" aria-live="polite">{status}&nbsp;</p>
-        <WipeLink href="/code" className="back">
+        <PageLink href="/code" className="back">
           &lt; back
-        </WipeLink>
+        </PageLink>
       </div>
     </main>
   );

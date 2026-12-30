@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { WipeReveal, WipeLink, useWipeNav } from "@/app/components/wipe";
+import PageLink, { usePageNav } from "@/app/components/page-link";
 import Markdown from "@/app/components/markdown";
 import { applyTheme, themeForCode } from "@/app/lib/theme";
 
@@ -20,7 +20,7 @@ export default function CodePage() {
   const [doc, setDoc] = useState<{ title: string; body: string } | null>(null);
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const ref = useRef<HTMLInputElement>(null);
-  const [go, wipe] = useWipeNav();
+  const go = usePageNav();
 
   const slowDownMessages = ["slow down", "take it easy", "calma", "wait"];
   const deniedMessages = ["if you're lost it's okay", "try help", "I don't think so", "it's okay to be wrong", "don't worry",
@@ -100,8 +100,6 @@ export default function CodePage() {
 
   return (
     <main className="screen" onClick={() => ref.current?.focus()}>
-      <WipeReveal />
-      {wipe}
       <div className="center rounded">
         <h1 className="visually-hidden">Code entry</h1>
         {doc && (
@@ -167,9 +165,9 @@ export default function CodePage() {
           />
         </form>
         <p className="entry-status" role="status" aria-live="polite">{status}&nbsp;</p>
-        <WipeLink href="/" className="back">
+        <PageLink href="/" className="back">
           &lt; back
-        </WipeLink>
+        </PageLink>
       </div>
     </main>
   );
